@@ -79,7 +79,7 @@ export type ChartType =
   | "bar" | "horizontal_bar" | "line" | "area" | "pie" | "scatter"
   | "histogram" | "heatmap" | "map" | "table";
 
-export interface Layout { x: number; y: number; w: number; h: number }
+export interface Layout { x: number; y: number; w: number; h: number; /** width the user picked (manual layout) */ picked_w?: number }
 
 export interface KpiData {
   value: number | string | null;
@@ -95,6 +95,11 @@ interface WidgetBase {
   layout: Layout;
   sql?: string; // only with ?debug=true
   error?: string;
+  /** personalisation: own colour instead of the theme's */
+  style?: { color?: string };
+  /** chart types this widget can be switched to */
+  alt_types?: ChartType[];
+  source?: string;
 }
 
 export interface KpiWidget extends WidgetBase {
@@ -148,7 +153,23 @@ export interface Dashboard {
   dataset: { filename: string; row_count: number } | null;
   widgets: Widget[];
   skipped: string[];
+  theme: { palette: string; colors: string[] };
+  palettes: Record<string, string[]>;
+  layout_mode: "auto" | "manual";
+  can_undo: boolean;
 }
+
+/** Dashboard edits — same ops the AI chat sends (pipelines/dashboard/editor.py). */
+export type EditOp =
+  | { op: "set_type"; widget: string; type: ChartType }
+  | { op: "set_color"; widget: string; color: string | null }
+  | { op: "set_palette"; palette: string }
+  | { op: "rename"; widget: string; title: string }
+  | { op: "move"; widget: string; to?: "top" | "bottom" | "up" | "down"; before?: string; after?: string }
+  | { op: "resize"; widget: string; width: "small" | "medium" | "large" | "full" | number }
+  | { op: "remove"; widget: string };
+
+export interface EditResult { changes: string[]; can_undo: boolean }
 
 /** Chart / KPI / table attached to an analyst answer — same shape as a dashboard widget, minus layout. */
 export type ChatWidget = (Omit<KpiWidget, "layout" | "id"> | Omit<ChartWidget, "layout" | "id">) & { truncated?: boolean };
@@ -164,6 +185,8 @@ export interface ChatMessage {
   error: string | null;
   /** set once the widget was pinned to the dashboard */
   added_widget_id: string | null;
+  /** the message changed the dashboard */
+  edit?: { changes: string[] } | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -228,7 +251,9 @@ export const api = {
   dashboard: (id: string, debug = false) => json<Dashboard>(`/api/projects/${id}/dashboard?debug=${debug}`),
   regenerate: (id: string) => send<{ job: Job }>("POST", `/api/projects/${id}/dashboard/generate`).then((r) => r.job),
   job: (jobId: string) => json<{ job: Job }>(`/api/jobs/${jobId}`).then((r) => r.job),
-  deleteWidget: (id: string, widgetId: string) => send<unknown>("DELETE", `/api/projects/${id}/dashboard/widgets/${widgetId}`),
+  deleteWidget: (id: string, widgetId: string) => send<EditResult>("DELETE", `/api/projects/${id}/dashboard/widgets/${widgetId}`),
+  editDashboard: (id: string, ops: EditOp[]) => send<EditResult>("POST", `/api/projects/${id}/dashboard/edit`, { ops }),
+  undoDashboard: (id: string) => send<EditResult>("POST", `/api/projects/${id}/dashboard/undo`),
   exportDashboard: async (id: string) => {
     const res = await request(`/api/projects/${id}/dashboard/export`);
     const name = res.headers.get("content-disposition")?.match(/filename="(.+)"/)?.[1] ?? "dashboard.xlsx";

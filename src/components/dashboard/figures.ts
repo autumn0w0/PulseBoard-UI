@@ -57,8 +57,22 @@ export function applyScale(w: ChartWidget): ChartWidget {
   };
 }
 
-export function buildFigure(w: ChartWidget, dark: boolean): Figure {
+/** Blend two #rrggbb colours (t = 0 → a, 1 → b). */
+export function mix(a: string, b: string, t: number): string {
+  const p = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [x, y] = [p(a), p(b)];
+  return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * @param colors dashboard theme palette (first = main colour); a widget's own style.color wins.
+ */
+export function buildFigure(w: ChartWidget, dark: boolean, colors: string[] = PALETTE): Figure {
   const enc = w.encoding ?? {};
+  const own = w.style?.color;
+  const pal = own ? [own, ...colors.filter((c) => c !== own)] : colors.length ? colors : PALETTE;
+  const main = pal[0];
+  const base = dark ? "#0f172a" : "#ffffff";
   const col = column(w);
   const text = dark ? "#cbd5e1" : "#374151";
   const grid = dark ? "rgba(255,255,255,0.08)" : "#eef0f4";
@@ -68,7 +82,7 @@ export function buildFigure(w: ChartWidget, dark: boolean): Figure {
   let layout: Record<string, unknown> = {
     margin: { l: 40, r: 8, t: 4, b: 28 },
     font: { size: 10, color: text, family: "inherit" },
-    colorway: PALETTE,
+    colorway: pal,
     paper_bgcolor: "rgba(0,0,0,0)",
     plot_bgcolor: "rgba(0,0,0,0)",
     showlegend: false,
@@ -77,7 +91,7 @@ export function buildFigure(w: ChartWidget, dark: boolean): Figure {
     xaxis: { automargin: true, gridcolor: grid, zerolinecolor: grid, showgrid: false, exponentformat: "B" },
     yaxis: { automargin: true, gridcolor: grid, zerolinecolor: grid, tickformat, exponentformat: "B" },
     legend: { orientation: "h", y: -0.22, x: 0 },
-    modebar: { bgcolor: "rgba(0,0,0,0)", color: dark ? "#64748b" : "#9ca3af", activecolor: PALETTE[0] },
+    modebar: { bgcolor: "rgba(0,0,0,0)", color: dark ? "#64748b" : "#9ca3af", activecolor: main },
   };
   let data: Trace[] = [];
   let note: string | undefined;
@@ -89,7 +103,7 @@ export function buildFigure(w: ChartWidget, dark: boolean): Figure {
       const groups = enc.series ? bySeries(w, "label") : [{ name: "", x: col("label"), y: col("value") }];
       const labelled = !enc.series && groups[0].x.length <= 20; // value on every bar, axis hidden
       const label = (v: Cell) => formatValue(v, enc.format === "percent" ? "percent" : "number");
-      const single = enc.series ? {} : { marker: { color: PRIMARY } };
+      const single = enc.series ? {} : { marker: { color: main } };
       data = groups.map((g) =>
         horiz
           ? { type: "bar", orientation: "h", name: g.name, y: g.x.map(String).reverse(), x: [...g.y].reverse(), ...single,
@@ -122,7 +136,7 @@ export function buildFigure(w: ChartWidget, dark: boolean): Figure {
         type: "scatter",
         mode: g.x.length > 40 ? "lines" : "lines+markers",
         name: g.name, x: g.x, y: g.y,
-        line: { width: 2, shape: "spline", smoothing: 0.3, ...(enc.series ? {} : { color: PRIMARY }) },
+        line: { width: 2, shape: "spline", smoothing: 0.3, ...(enc.series ? {} : { color: main }) },
         marker: { size: 5 },
         fill: w.type === "area" ? (stacked ? "tonexty" : "tozeroy") : undefined,
         stackgroup: stacked ? "one" : undefined,
@@ -137,7 +151,7 @@ export function buildFigure(w: ChartWidget, dark: boolean): Figure {
     case "pie":
       data = [{
         type: "pie", labels: col("label").map(String), values: col("value"), hole: 0.55, sort: false,
-        textinfo: "percent", textposition: "inside", marker: { colors: PALETTE, line: { color: dark ? "#0f172a" : "#fff", width: 2 } },
+        textinfo: "percent", textposition: "inside", marker: { colors: pal, line: { color: dark ? "#0f172a" : "#fff", width: 2 } },
         hovertemplate: `%{label}: %{value${hoverFmt}} (%{percent})<extra></extra>`,
       }];
       layout = { ...layout, showlegend: true, legend: { orientation: "v", x: 1.02, y: 0.5 }, margin: { l: 4, r: 4, t: 4, b: 4 } }; // keeps modebar
@@ -147,7 +161,7 @@ export function buildFigure(w: ChartWidget, dark: boolean): Figure {
       data = [{
         type: "scattergl", mode: "markers", x: col("x"), y: col("y"),
         text: enc.label ? col("label") : undefined,
-        marker: { size: 6, opacity: 0.55, color: PRIMARY },
+        marker: { size: 6, opacity: 0.55, color: main },
         hovertemplate: `${enc.label ? "%{text}<br>" : ""}${enc.x_label}: %{x:,}<br>${enc.y_label}: %{y:,}<extra></extra>`,
       }];
       // scatter is the one chart where axis names are needed to read it
@@ -161,7 +175,7 @@ export function buildFigure(w: ChartWidget, dark: boolean): Figure {
       const dp = span >= 100 ? 0 : span >= 10 ? 1 : 2;
       const bin = (v: number) => formatValue(enc.format === "percent" ? v : Number(v.toFixed(dp)), enc.format === "percent" ? "percent" : "number");
       data = [{ type: "bar", x: starts.map((s, i) => `${bin(s)}–${bin(ends[i])}`), y: col("value"),
-        marker: { color: PRIMARY, opacity: 0.85 }, hovertemplate: "%{x}: %{y:,} rows<extra></extra>" }];
+        marker: { color: main, opacity: 0.85 }, hovertemplate: "%{x}: %{y:,} rows<extra></extra>" }];
       layout.bargap = 0.06;
       (layout.xaxis as Record<string, unknown>).tickangle = -35;
       (layout.yaxis as Record<string, unknown>).tickformat = "~s";
@@ -173,7 +187,7 @@ export function buildFigure(w: ChartWidget, dark: boolean): Figure {
       const ux = [...new Set(xs)], uy = [...new Set(ys)];
       const z: (Cell)[][] = uy.map(() => ux.map(() => null));
       xs.forEach((x, i) => { z[uy.indexOf(ys[i])][ux.indexOf(x)] = vs[i]; });
-      data = [{ type: "heatmap", x: ux, y: uy, z, colorscale: "Blues", reversescale: true, hoverongaps: false,
+      data = [{ type: "heatmap", x: ux, y: uy, z, colorscale: [[0, mix(main, base, 0.88)], [1, main]], hoverongaps: false,
         colorbar: { thickness: 10, outlinewidth: 0, tickformat, exponentformat: "B" }, hovertemplate: `%{y} × %{x}: %{z${hoverFmt}}<extra></extra>` }];
       (layout.yaxis as Record<string, unknown>).tickformat = "";
       break;
@@ -187,11 +201,11 @@ export function buildFigure(w: ChartWidget, dark: boolean): Figure {
       };
       if (enc.map_type === "points") {
         data = [{ type: "scattergeo", lat: col("lat"), lon: col("lon"), mode: "markers",
-          marker: { size: 6, opacity: 0.75, color: enc.value ? col("value") : PALETTE[0], colorscale: "Viridis" } }];
+          marker: { size: 6, opacity: 0.75, color: enc.value ? col("value") : main, colorscale: [[0, mix(main, base, 0.75)], [1, main]] } }];
         layout = { ...layout, geo, margin: { l: 0, r: 0, t: 0, b: 0 } };
       } else if (enc.location_type === "country") {
         data = [{ type: "choropleth", locationmode: "country names", locations: col("location"), z: col("value"),
-          colorscale: [[0, dark ? "#3730a3" : "#c7d2fe"], [1, dark ? "#a5b4fc" : "#4338ca"]], marker: { line: { color: dark ? "#0f172a" : "#fff", width: 0.5 } },
+          colorscale: [[0, mix(main, base, 0.75)], [1, dark ? mix(main, "#ffffff", 0.25) : mix(main, "#000000", 0.2)]], marker: { line: { color: dark ? "#0f172a" : "#fff", width: 0.5 } },
           colorbar: { thickness: 10, len: 0.6, outlinewidth: 0, tickformat, exponentformat: "B" },
           hovertemplate: `%{location}: %{z${hoverFmt}}<extra></extra>` }];
         layout = { ...layout, geo, margin: { l: 0, r: 0, t: 0, b: 0 } };
@@ -199,7 +213,7 @@ export function buildFigure(w: ChartWidget, dark: boolean): Figure {
         // states / cities can't be placed without coordinates → ranked bars
         const locs = col("location").slice(0, 15), vals = col("value").slice(0, 15);
         data = [{ type: "bar", orientation: "h", y: locs.map(String).reverse(), x: [...vals].reverse(),
-          marker: { color: PALETTE[0] }, hovertemplate: `%{y}: %{x${hoverFmt}}<extra></extra>` }];
+          marker: { color: main }, hovertemplate: `%{y}: %{x${hoverFmt}}<extra></extra>` }];
         layout = { ...layout, margin: { l: 8, r: 12, t: 6, b: 36 }, yaxis: { automargin: true, ticksuffix: "  " },
           xaxis: { gridcolor: grid, tickformat } };
         note = `Shown as bars — ${enc.location_type} names need coordinates for a map`;

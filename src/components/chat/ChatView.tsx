@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle, ArrowUp, Bot, Check, Code2, LayoutDashboard, Loader2, MessageSquarePlus, Sparkles,
+  AlertTriangle, ArrowUp, Bot, Check, Code2, LayoutDashboard, Loader2, MessageSquarePlus, Paintbrush, Sparkles, Undo2,
 } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -13,7 +13,7 @@ import { api, type ChartWidget, type ChatMessage, type ChatWidget, type KpiWidge
 import { cn } from "@/lib/utils";
 
 const LAYOUT = { x: 0, y: 0, w: 12, h: 4 };
-const THINKING = ["Reading your question…", "Writing a query…", "Running it on your data…", "Writing the answer…"];
+const THINKING = ["Reading your question…", "Working out what to do…", "Running it on your data…", "Writing the answer…"];
 
 /** Minimal markdown: **bold** and line breaks (the bot is told to use nothing else). */
 function RichText({ text }: { text: string }) {
@@ -80,6 +80,16 @@ function AssistantMessage({
     onError: (e) => toast.error(e.message),
   });
   const added = !!m.added_widget_id;
+  const [undone, setUndone] = useState(false);
+  const undo = useMutation({
+    mutationFn: () => api.undoDashboard(projectId),
+    onSuccess: () => {
+      setUndone(true);
+      qc.invalidateQueries({ queryKey: ["dashboard", projectId] });
+      toast.success("Undone");
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
   return (
     <div className="flex gap-3" data-role="assistant">
@@ -90,6 +100,20 @@ function AssistantMessage({
         <p className="text-sm leading-relaxed"><RichText text={m.content} /></p>
 
         {m.widget && <AnswerVisual w={m.widget} />}
+
+        {m.edit && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+              <Paintbrush className="size-3.5" /> {undone ? "Change undone" : "Dashboard updated"}
+            </span>
+            <Button size="sm" variant="outline" onClick={onOpenDashboard}><LayoutDashboard /> View dashboard</Button>
+            {isLast && !undone && (
+              <Button size="sm" variant="ghost" className="text-muted-foreground" disabled={undo.isPending} onClick={() => undo.mutate()}>
+                {undo.isPending ? <Loader2 className="animate-spin" /> : <Undo2 />} Undo
+              </Button>
+            )}
+          </div>
+        )}
 
         {m.error && m.sql && (
           <p className="flex items-center gap-1.5 text-xs text-destructive"><AlertTriangle className="size-3.5" /> {m.error}</p>
@@ -162,6 +186,7 @@ export function ChatView({ projectId, filename, onOpenDashboard }: {
     mutationFn: (q: string) => api.ask(projectId, q),
     onMutate: (q) => setPending(q),
     onSuccess: (msg, q) => {
+      if (msg.edit) qc.invalidateQueries({ queryKey: ["dashboard", projectId] });
       qc.setQueryData<{ messages: ChatMessage[]; suggestions: string[] }>(key, (prev) => {
         const user: ChatMessage = { id: `local-${msg.id}`, role: "user", content: q, created_at: null, sql: null, widget: null, follow_ups: [], error: null, added_widget_id: null };
         return { suggestions: prev?.suggestions ?? [], messages: [...(prev?.messages ?? []), user, msg] };
@@ -233,7 +258,8 @@ export function ChatView({ projectId, filename, onOpenDashboard }: {
             <div className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary"><Bot className="size-6" /></div>
             <div>
               <h3 className="font-semibold">Ask anything about {filename ?? "your data"}</h3>
-              <p className="text-sm text-muted-foreground">Totals, rankings, trends, comparisons — you get the answer, a chart and the SQL behind it.</p>
+              <p className="text-sm text-muted-foreground">Totals, rankings, trends, comparisons — you get the answer, a chart and the SQL behind it.
+                You can also change the dashboard: “make the type chart a pie”, “colour it green”, “move it to the top”.</p>
             </div>
             {!!data?.suggestions.length && (
               <div className="flex flex-wrap justify-center gap-2">
@@ -284,7 +310,7 @@ export function ChatView({ projectId, filename, onOpenDashboard }: {
                 submit(input);
               }
             }}
-            placeholder="Ask a question about your data…"
+            placeholder="Ask about your data, or tell me how to change the dashboard…"
             aria-label="Question"
             className="max-h-40 min-h-6 flex-1 resize-none bg-transparent py-1 text-sm outline-none placeholder:text-muted-foreground"
           />
