@@ -1,6 +1,8 @@
 # PulseBoard Playground
 
-A single-page test UI for the PulseBoard API — for manual testing while the real frontend is built.
+A single-page test UI for the PulseBoard API, made for manual testing before the real frontend existed.
+**For normal use, run the main app instead** (`npm run dev` in `PulseBoard-UI`, see the main README) — the playground
+has no Ask AI tab and no dashboard personalisation.
 No build step, no dependencies (Plotly loads from its CDN).
 
 ## Run
@@ -9,11 +11,11 @@ No build step, no dependencies (Plotly loads from its CDN).
 
    ```bash
    docker compose up -d
-   source venv/bin/activate
+   source venv/bin/activate          # Windows: venv\Scripts\activate
    python -m ai_agents.main
    ```
 
-2. Serve this folder on port **3000** (the API only accepts browser requests from `FRONTEND_URL`, default `http://localhost:3000`):
+2. Stop the main app if it's running (it also uses port 3000), then serve this folder on port **3000** (the API only accepts browser requests from `FRONTEND_URL`, default `http://localhost:3000`):
 
    ```bash
    cd PulseBoard-UI/playground
