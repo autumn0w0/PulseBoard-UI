@@ -1,0 +1,117 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* shadcn/ui theme (new-york, neutral base, indigo primary) */
+:root {
+  --radius: 0.65rem;
+  --background: oklch(0.985 0.002 260);
+  --foreground: oklch(0.21 0.02 265);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.02 265);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.02 265);
+  --primary: oklch(0.51 0.23 277);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.965 0.006 265);
+  --secondary-foreground: oklch(0.25 0.02 265);
+  --muted: oklch(0.965 0.006 265);
+  --muted-foreground: oklch(0.55 0.02 265);
+  --accent: oklch(0.955 0.02 277);
+  --accent-foreground: oklch(0.3 0.12 277);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.92 0.008 265);
+  --input: oklch(0.92 0.008 265);
+  --ring: oklch(0.51 0.23 277);
+  --success: oklch(0.6 0.15 160);
+  --warning: oklch(0.72 0.16 70);
+}
+
+.dark {
+  --background: oklch(0.16 0.012 265);
+  --foreground: oklch(0.96 0.005 265);
+  --card: oklch(0.2 0.014 265);
+  --card-foreground: oklch(0.96 0.005 265);
+  --popover: oklch(0.2 0.014 265);
+  --popover-foreground: oklch(0.96 0.005 265);
+  --primary: oklch(0.65 0.19 277);
+  --primary-foreground: oklch(0.16 0.012 265);
+  --secondary: oklch(0.26 0.015 265);
+  --secondary-foreground: oklch(0.96 0.005 265);
+  --muted: oklch(0.26 0.015 265);
+  --muted-foreground: oklch(0.7 0.015 265);
+  --accent: oklch(0.28 0.04 277);
+  --accent-foreground: oklch(0.9 0.05 277);
+  --destructive: oklch(0.65 0.2 22);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.65 0.19 277);
+  --success: oklch(0.72 0.15 160);
+  --warning: oklch(0.8 0.15 75);
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+}
+
+/* KPI strip: every KPI side by side, equal widths, wraps on narrow screens */
+.kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+}
+
+/* Chart grid: 12 columns, short fixed rows so the whole dashboard fits on ~one screen */
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: 92px;
+  gap: 0.75rem;
+}
+@media (max-width: 900px) {
+  .dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+  }
+  .dashboard-grid > * {
+    grid-column: auto !important;
+    grid-row: auto !important;
+  }
+  .dashboard-grid > [data-kind="chart"] {
+    min-height: 320px;
+  }
+}

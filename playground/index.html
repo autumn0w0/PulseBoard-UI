@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PulseBoard Playground</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='4' fill='%234f46e5'/><path d='M3 9h3l1.5-4 2 7L11 8h2' stroke='white' fill='none' stroke-width='1.5'/></svg>">
+<!-- Plotly from CDN; falls back to ./vendor/plotly.min.js if the CDN is unreachable -->
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script>window.Plotly || document.write('<script src="vendor/plotly.min.js"><\/script>')</script>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --border: #e3e6eb; --text: #1f2937; --muted: #6b7280;
+    --accent: #4f46e5; --accent-soft: #eef2ff; --good: #059669; --bad: #dc2626; --warn: #d97706;
+    --radius: 10px; --row: 112px; --gap: 14px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--bg); }
+  button, input, select { font: inherit; }
+  button { cursor: pointer; border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 7px; padding: 6px 12px; }
+  button:hover { border-color: #c7ccd4; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { color: var(--bad); }
+  button:disabled { opacity: .5; cursor: default; }
+  input, select { border: 1px solid var(--border); border-radius: 7px; padding: 6px 10px; background: #fff; }
+  h1, h2, h3 { margin: 0; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .hidden { display: none !important; }
+
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10; }
+  header h1 { font-size: 16px; }
+  header .spacer { flex: 1; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: #9ca3af; }
+  .dot.ok { background: var(--good); } .dot.bad { background: var(--bad); }
+
+  .layout { display: grid; grid-template-columns: 260px 1fr; min-height: calc(100vh - 53px); }
+  aside { background: var(--panel); border-right: 1px solid var(--border); padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  main { padding: 20px; min-width: 0; }
+
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  .stack { display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+  .project-item { padding: 8px 10px; border-radius: 7px; cursor: pointer; border: 1px solid transparent; }
+  .project-item:hover { background: var(--bg); }
+  .project-item.active { background: var(--accent-soft); border-color: #c7d2fe; }
+  .badge { font-size: 11px; padding: 1px 7px; border-radius: 10px; background: var(--bg); color: var(--muted); border: 1px solid var(--border); }
+  .badge.ready { color: var(--good); border-color: #a7f3d0; background: #ecfdf5; }
+  .badge.processing { color: var(--warn); border-color: #fde68a; background: #fffbeb; }
+  .badge.failed { color: var(--bad); border-color: #fecaca; background: #fef2f2; }
+
+  .auth { max-width: 380px; margin: 80px auto; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: 16px 0; }
+  .tab { border: none; background: none; padding: 8px 14px; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .progress { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; border: 1px solid var(--border); }
+  .progress > div { height: 100%; background: var(--accent); width: 0; transition: width .3s; }
+
+  .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: var(--row); gap: var(--gap); }
+  .widget { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; min-width: 0; position: relative; }
+  .widget .w-head { display: flex; align-items: flex-start; gap: 6px; }
+  .widget .w-title { font-weight: 600; font-size: 13px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .widget .w-type { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .widget .w-actions { display: flex; gap: 4px; opacity: 0; transition: opacity .15s; }
+  .widget:hover .w-actions { opacity: 1; }
+  .widget .w-actions button { padding: 0 6px; font-size: 12px; line-height: 20px; }
+  .widget .w-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .widget .w-body { flex: 1; min-height: 0; margin-top: 6px; overflow: auto; }
+  .widget .w-sql { font: 11px/1.4 ui-monospace, Menlo, monospace; background: #0f172a; color: #e2e8f0; padding: 8px; border-radius: 6px; white-space: pre-wrap; margin-top: 6px; max-height: 120px; overflow: auto; }
+  .widget.error .w-body { color: var(--bad); }
+
+  .kpi .kpi-value { font-size: 24px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kpi .kpi-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .change { font-size: 12px; font-weight: 600; margin-left: 6px; }
+  .change.up { color: var(--good); } .change.down { color: var(--bad); }
+
+  table.data { border-collapse: collapse; width: 100%; font-size: 12px; }
+  table.data th, table.data td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  table.data th { background: #f9fafb; position: sticky; top: 0; font-weight: 600; }
+  table.data td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .table-wrap { overflow: auto; max-height: 420px; border: 1px solid var(--border); border-radius: 8px; }
+  pre.json { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 8px; overflow: auto; max-height: 70vh; font-size: 12px; }
+
+  #toast { position: fixed; bottom: 20px; right: 20px; background: #111827; color: #fff; padding: 10px 14px; border-radius: 8px; max-width: 420px; box-shadow: 0 6px 24px rgba(0,0,0,.2); z-index: 50; }
+  #toast.error { background: var(--bad); }
+  details summary { cursor: pointer; }
+
+  @media (max-width: 900px) {
+    header label, #health-text { display: none; }
+    .layout { grid-template-columns: 1fr; }
+    aside { border-right: none; border-bottom: 1px solid var(--border); }
+    .grid { grid-template-columns: 1fr; grid-auto-rows: auto; }
+    .widget { grid-column: auto !important; grid-row: auto !important; min-height: 120px; }
+    .widget.chart { min-height: 340px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>PulseBoard <span class="muted" style="font-weight:400">Playground</span></h1>
+  <span class="dot" id="health-dot" title="API health"></span>
+  <span class="small muted" id="health-text">checking…</span>
+  <div class="spacer"></div>
+  <label class="small muted">API <input id="api-url" style="width:210px"></label>
+  <span class="small" id="who"></span>
+  <button id="logout" class="hidden">Log out</button>
+</header>
+
+<!-- Auth -->
+<section id="auth" class="auth hidden">
+  <div class="card stack">
+    <h2>Sign in</h2>
+    <p class="muted small" style="margin:0">Test account for the local API.</p>
+    <input id="login-email" type="email" placeholder="Email">
+    <input id="login-password" type="password" placeholder="Password">
+    <button class="primary" id="login-btn">Log in</button>
+    <details>
+      <summary class="small">Create an account</summary>
+      <div class="stack" style="margin-top:8px">
+        <div class="row"><input id="reg-first" placeholder="First name" style="flex:1"><input id="reg-last" placeholder="Last name" style="flex:1"></div>
+        <input id="reg-email" type="email" placeholder="Email">
+        <input id="reg-password" type="password" placeholder="Password (8+, upper, lower, digit)">
+        <button id="reg-btn">Register</button>
+      </div>
+    </details>
+  </div>
+</section>
+
+<!-- App -->
+<div id="app" class="layout hidden">
+  <aside>
+    <div class="stack">
+      <strong>New project</strong>
+      <input id="new-name" placeholder="Project name">
+      <select id="new-domain">
+        <option>finance</option><option>sales</option><option>retail</option><option>ecommerce</option>
+        <option>marketing</option><option>entertainment</option><option>gaming</option><option>healthcare</option>
+        <option>education</option><option>hr</option><option>logistics</option><option>other</option>
+      </select>
+      <button class="primary" id="create-btn">Create</button>
+    </div>
+    <div class="stack">
+      <div class="row"><strong style="flex:1">Projects</strong><button id="refresh-projects" class="small" title="Refresh">↻</button></div>
+      <div id="project-list" class="stack" style="gap:2px"></div>
+    </div>
+  </aside>
+
+  <main>
+    <div id="empty" class="muted">Create or pick a project on the left.</div>
+
+    <div id="project" class="hidden">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <h2 id="p-name"></h2>
+          <div class="small muted" id="p-meta"></div>
+        </div>
+        <div class="row">
+          <label class="small row" style="gap:4px"><input type="checkbox" id="debug"> Show SQL</label>
+          <button id="regen-btn">Regenerate</button>
+          <button id="export-btn">Export Excel</button>
+          <button id="delete-project-btn" class="danger">Delete project</button>
+        </div>
+      </div>
+
+      <div class="card row" style="margin-top:14px">
+        <input type="file" id="file" accept=".csv,.tsv,.xlsx,.xls,.json">
+        <label class="small row" style="gap:4px"><input type="checkbox" id="auto-gen" checked> Build dashboard</label>
+        <button class="primary" id="upload-btn">Upload</button>
+        <div id="job" class="hidden" style="flex:1; min-width:220px">
+          <div class="row small" style="justify-content:space-between"><span id="job-step"></span><span id="job-pct"></span></div>
+          <div class="progress"><div id="job-bar"></div></div>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab active" data-tab="dash">Dashboard</button>
+        <button class="tab" data-tab="data">Data &amp; columns</button>
+        <button class="tab" data-tab="json">Raw JSON</button>
+      </div>
+
+      <section data-panel="dash">
+        <div class="row small muted" id="dash-meta" style="margin-bottom:10px"></div>
+        <details id="skipped-box" class="hidden small" style="margin-bottom:12px">
+          <summary id="skipped-summary"></summary>
+          <ul id="skipped-list" class="muted"></ul>
+        </details>
+        <div id="dash-empty" class="muted hidden">No dashboard yet — upload a file.</div>
+        <div class="grid" id="grid"></div>
+      </section>
+
+      <section data-panel="data" class="hidden">
+        <div id="data-meta" class="small muted" style="margin-bottom:8px"></div>
+        <h3 style="font-size:14px;margin-bottom:8px">Columns (detected)</h3>
+        <div class="table-wrap" style="margin-bottom:18px"><table class="data" id="columns-table"></table></div>
+        <h3 style="font-size:14px;margin-bottom:8px">Preview</h3>
+        <div class="table-wrap"><table class="data" id="preview-table"></table></div>
+      </section>
+
+      <section data-panel="json" class="hidden">
+        <pre class="json" id="json"></pre>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div id="toast" class="hidden"></div>
+
+<script>
+// ---------------------------------------------------------------------------
+// State + helpers
+// ---------------------------------------------------------------------------
+const params = new URLSearchParams(location.search);
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem("pb_" + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("pb_" + k, JSON.stringify(v)); } catch {} },
+};
+const state = {
+  api: params.get("api") || store.get("api", "http://localhost:8000"),
+  user: store.get("user", null),
+  projects: [],
+  projectId: null,
+  dashboard: null,
+  polling: null,
+};
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function toast(msg, isError = false) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = isError ? "error" : "";
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.add("hidden"), isError ? 7000 : 3000);
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(state.api + path, opts);
+  if (!res.ok) {
+    let detail = res.statusText;
+    try { const j = await res.json(); detail = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail); } catch {}
+    throw new Error(`${res.status}: ${detail}`);
+  }
+  return res;
+}
+const getJSON = async (p) => (await api(p)).json();
+const sendJSON = async (method, p, body) =>
+  (await api(p, { method, headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) })).json();
+
+// Number formatting by widget "format": number | currency | percent | text
+function fmt(v, format, compact = true) {
+  if (v === null || v === undefined) return "—";
+  if (typeof v !== "number") return String(v);
+  if (format === "percent") return (v * 100).toFixed(Math.abs(v) < 0.1 ? 2 : 1) + "%";
+  const opts = { maximumFractionDigits: 2 };
+  if (compact && Math.abs(v) >= 100000) Object.assign(opts, { notation: "compact", maximumFractionDigits: 1 });
+  return new Intl.NumberFormat("en", opts).format(v);
+}
+
+// ---------------------------------------------------------------------------
+// Health + auth
+// ---------------------------------------------------------------------------
+async function checkHealth() {
+  try {
+    const h = await getJSON("/health");
+    $("health-dot").className = "dot " + (h.status === "healthy" ? "ok" : "bad");
+    $("health-text").textContent = `API ${h.status} · DB ${h.database}`;
+  } catch (e) {
+    $("health-dot").className = "dot bad";
+    $("health-text").textContent = "API unreachable";
+  }
+}
+
+function showAuth() {
+  $("auth").classList.remove("hidden");
+  $("app").classList.add("hidden");
+  $("logout").classList.add("hidden");
+  $("who").textContent = "";
+}
+
+function showApp() {
+  $("auth").classList.add("hidden");
+  $("app").classList.remove("hidden");
+  $("logout").classList.remove("hidden");
+  $("who").textContent = state.user.name;
+  loadProjects();
+}
+
+async function login(email, password) {
+  const r = await sendJSON("POST", "/api/users/login", { email, password });
+  state.user = r.user;
+  store.set("user", r.user);
+  showApp();
+}
+
+$("login-btn").onclick = async () => {
+  try { await login($("login-email").value, $("login-password").value); }
+  catch (e) { toast(e.message, true); }
+};
+$("reg-btn").onclick = async () => {
+  try {
+    await sendJSON("POST", "/api/users/register", {
+      email: $("reg-email").value, first_name: $("reg-first").value,
+      last_name: $("reg-last").value, password: $("reg-password").value,
+    });
+    await login($("reg-email").value, $("reg-password").value);
+    toast("Account created");
+  } catch (e) { toast(e.message, true); }
+};
+$("logout").onclick = () => { state.user = null; store.set("user", null); showAuth(); };
+$("api-url").value = state.api;
+$("api-url").onchange = (e) => { state.api = e.target.value.replace(/\/$/, ""); store.set("api", state.api); checkHealth(); };
+
+// ---------------------------------------------------------------------------
+// Projects
+// ---------------------------------------------------------------------------
+async function loadProjects() {
+  try {
+    const r = await getJSON(`/api/users/${state.user.user_id}/projects`);
+    state.projects = r.projects;
+    renderProjects();
+    const keep = state.projectId || store.get("project", null);
+    if (keep && state.projects.some((p) => p.project_id === keep)) selectProject(keep, false);
+  } catch (e) {
+    toast(e.message, true);
+    if (e.message.startsWith("404") || e.message.startsWith("422")) showAuth();
+  }
+}
+
+function renderProjects() {
+  $("project-list").innerHTML = state.projects.length ? state.projects.map((p) => `
+    <div class="project-item ${p.project_id === state.projectId ? "active" : ""}" data-id="${p.project_id}">
+      <div class="row" style="justify-content:space-between"><span>${esc(p.name)}</span><span class="badge ${esc(p.status)}">${esc(p.status)}</span></div>
+      <div class="small muted">${esc(p.domain)}${p.dataset ? " · " + p.dataset.row_count.toLocaleString() + " rows" : ""}</div>
+    </div>`).join("") : '<div class="small muted">No projects yet.</div>';
+  document.querySelectorAll(".project-item").forEach((el) => (el.onclick = () => selectProject(el.dataset.id)));
+}
+
+$("refresh-projects").onclick = loadProjects;
+$("create-btn").onclick = async () => {
+  const name = $("new-name").value.trim();
+  if (!name) return toast("Give the project a name", true);
+  try {
+    const r = await sendJSON("POST", "/api/projects", { user_id: state.user.user_id, name, domain: $("new-domain").value });
+    $("new-name").value = "";
+    state.projects.unshift(r.project);
+    renderProjects();
+    selectProject(r.project.project_id);
+  } catch (e) { toast(e.message, true); }
+};
+
+async function selectProject(id, refreshList = true) {
+  state.projectId = id;
+  store.set("project", id);
+  stopPolling();
+  $("job").classList.add("hidden");
+  renderProjects();
+  $("empty").classList.add("hidden");
+  $("project").classList.remove("hidden");
+  const p = state.projects.find((x) => x.project_id === id);
+  renderProjectHeader(p);
+  if (p && !p.dataset) {   // brand-new project: nothing to load yet
+    clearDashboard("No dashboard yet — upload a file.");
+    $("data-meta").textContent = "No data uploaded yet.";
+    $("columns-table").innerHTML = $("preview-table").innerHTML = "";
+    return;
+  }
+  await Promise.all([loadDashboard(), loadDataset()]);
+}
+
+function renderProjectHeader(p) {
+  if (!p) return;
+  $("p-name").textContent = p.name;
+  $("p-meta").innerHTML = `${esc(p.domain)} · <span class="badge ${esc(p.status)}">${esc(p.status)}</span>` +
+    (p.dataset ? ` · ${esc(p.dataset.filename)} · ${p.dataset.row_count.toLocaleString()} rows × ${p.dataset.column_count} columns` : " · no data yet");
+}
+
+async function refreshProject() {
+  const r = await getJSON(`/api/projects/${state.projectId}`);
+  const i = state.projects.findIndex((p) => p.project_id === state.projectId);
+  if (i >= 0) state.projects[i] = r.project;
+  renderProjects();
+  renderProjectHeader(r.project);
+}
+
+$("delete-project-btn").onclick = async () => {
+  const p = state.projects.find((x) => x.project_id === state.projectId);
+  if (!p || !confirm(`Delete project "${p.name}" and its data?`)) return;
+  try {
+    await api(`/api/projects/${state.projectId}`, { method: "DELETE" });
+    state.projects = state.projects.filter((x) => x.project_id !== state.projectId);
+    state.projectId = null;
+    store.set("project", null);
+    renderProjects();
+    $("project").classList.add("hidden");
+    $("empty").classList.remove("hidden");
+    toast("Project deleted");
+  } catch (e) { toast(e.message, true); }
+};
+
+// ---------------------------------------------------------------------------
+// Upload + jobs
+// ---------------------------------------------------------------------------
+$("upload-btn").onclick = async () => {
+  const f = $("file").files[0];
+  if (!f) return toast("Choose a file first", true);
+  const fd = new FormData();
+  fd.append("file", f);
+  $("upload-btn").disabled = true;
+  showJob(5, "Uploading " + f.name);
+  try {
+    const r = await (await api(`/api/projects/${state.projectId}/upload?generate_dashboard=${$("auto-gen").checked}`,
+      { method: "POST", body: fd })).json();
+    toast(`Uploaded ${r.row_count.toLocaleString()} rows, ${r.columns.length} columns`);
+    await Promise.all([refreshProject(), loadDataset()]);
+    if (r.job) pollJob(r.job.job_id); else $("job").classList.add("hidden");
+  } catch (e) {
+    toast(e.message, true);
+    $("job").classList.add("hidden");
+  } finally { $("upload-btn").disabled = false; }
+};
+
+$("regen-btn").onclick = async () => {
+  try {
+    const r = await sendJSON("POST", `/api/projects/${state.projectId}/dashboard/generate`);
+    pollJob(r.job.job_id);
+  } catch (e) { toast(e.message, true); }
+};
+
+function showJob(pct, step) {
+  $("job").classList.remove("hidden");
+  $("job-bar").style.width = pct + "%";
+  $("job-pct").textContent = pct + "%";
+  $("job-step").textContent = step || "";
+}
+function stopPolling() { if (state.polling) clearInterval(state.polling); state.polling = null; }
+
+function pollJob(jobId) {
+  stopPolling();
+  const started = Date.now();
+  const projectAtStart = state.projectId;
+  state.polling = setInterval(async () => {
+    if (state.projectId !== projectAtStart) return stopPolling();
+    try {
+      const { job } = await getJSON(`/api/jobs/${jobId}`);
+      showJob(job.progress, job.step);
+      if (job.status === "done" || job.status === "failed") {
+        stopPolling();
+        const secs = ((Date.now() - started) / 1000).toFixed(1);
+        if (job.status === "done") toast(`Dashboard ready in ${secs}s`); else toast("Dashboard failed: " + job.error, true);
+        setTimeout(() => $("job").classList.add("hidden"), 1500);
+        await Promise.all([refreshProject(), loadDashboard()]);
+      }
+    } catch (e) { stopPolling(); toast(e.message, true); }
+  }, 600);
+}
+
+$("export-btn").onclick = async () => {
+  try {
+    const res = await api(`/api/projects/${state.projectId}/dashboard/export`);
+    const blob = await res.blob();
+    const name = (res.headers.get("content-disposition") || "").match(/filename="(.+)"/)?.[1] || "dashboard.xlsx";
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name });
+    a.click();
+    URL.revokeObjectURL(a.href);
+  } catch (e) { toast(e.message, true); }
+};
+
+// ---------------------------------------------------------------------------
+// Tabs
+// ---------------------------------------------------------------------------
+document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => {
+  document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === t));
+  document.querySelectorAll("[data-panel]").forEach((p) => p.classList.toggle("hidden", p.dataset.panel !== t.dataset.tab));
+  if (t.dataset.tab === "dash") document.querySelectorAll(".js-plot").forEach((el) => Plotly.Plots.resize(el));
+}));
+$("debug").onchange = loadDashboard;
+
+// ---------------------------------------------------------------------------
+// Dataset tab
+// ---------------------------------------------------------------------------
+async function loadDataset() {
+  const ct = $("columns-table"), pt = $("preview-table");
+  try {
+    const d = await getJSON(`/api/projects/${state.projectId}/dataset?preview_rows=50`);
+    $("data-meta").textContent = `${d.filename} · ${d.row_count.toLocaleString()} rows · uploaded ${new Date(d.uploaded_at).toLocaleString()}`;
+    ct.innerHTML = `<tr><th>Column</th><th>Original name</th><th>Type</th><th>Meaning</th><th>Hints</th><th>Distinct</th><th>Empty</th><th>Range / top values</th></tr>` +
+      d.columns.map((c) => `<tr>
+        <td><code>${esc(c.name)}</code></td><td>${esc(c.original_name)}</td><td>${esc(c.dtype)}</td>
+        <td>${esc(c.semantic)}${c.geo_type ? " (" + esc(c.geo_type) + ")" : ""}</td>
+        <td>${esc([c.unit_hint, c.is_percent ? "was %" : ""].filter(Boolean).join(", "))}</td>
+        <td class="num">${c.distinct_count}</td><td class="num">${c.null_count}</td>
+        <td class="small">${c.min !== undefined && c.min !== null ? esc(c.min) + " → " + esc(c.max)
+          : esc((c.top_values || []).slice(0, 4).map((t) => `${t.value} (${t.count})`).join(", ") || (c.sample_values || []).slice(0, 3).join(", "))}</td>
+      </tr>`).join("");
+    const cols = d.preview.columns;
+    pt.innerHTML = `<tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>` +
+      d.preview.rows.map((r) => `<tr>${r.map((v) => `<td class="${typeof v === "number" ? "num" : ""}">${esc(v ?? "")}</td>`).join("")}</tr>`).join("");
+  } catch (e) {
+    $("data-meta").textContent = e.message.startsWith("404") ? "No data uploaded yet." : e.message;
+    ct.innerHTML = pt.innerHTML = "";
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard
+// ---------------------------------------------------------------------------
+async function loadDashboard() {
+  const grid = $("grid");
+  grid.querySelectorAll(".js-plot").forEach((el) => Plotly.purge(el));
+  grid.innerHTML = "";
+  $("skipped-box").classList.add("hidden");
+  try {
+    const d = await getJSON(`/api/projects/${state.projectId}/dashboard?debug=${$("debug").checked}`);
+    state.dashboard = d;
+    $("json").textContent = JSON.stringify(d, null, 2);
+    $("dash-empty").classList.add("hidden");
+    const kpis = d.widgets.filter((w) => w.type === "kpi").length;
+    $("dash-meta").innerHTML = `Built by <b>${esc(d.generated_by)}</b> · ${new Date(d.generated_at).toLocaleString()} · ` +
+      `${kpis} stat cards · ${d.widgets.length - kpis} charts`;
+    if (d.skipped && d.skipped.length) {
+      $("skipped-box").classList.remove("hidden");
+      $("skipped-summary").textContent = `${d.skipped.length} suggested chart(s) were rejected`;
+      $("skipped-list").innerHTML = d.skipped.map((s) => `<li>${esc(s)}</li>`).join("");
+    }
+    d.widgets.forEach((w) => grid.appendChild(renderWidget(w)));
+    requestAnimationFrame(() => grid.querySelectorAll(".js-plot").forEach((el) => drawChart(el, el._widget)));
+  } catch (e) {
+    clearDashboard(e.message.startsWith("404") ? "No dashboard yet — upload a file." : e.message);
+  }
+}
+
+function clearDashboard(message) {
+  const grid = $("grid");
+  grid.querySelectorAll(".js-plot").forEach((el) => Plotly.purge(el));
+  grid.innerHTML = "";
+  state.dashboard = null;
+  $("json").textContent = "";
+  $("dash-meta").textContent = "";
+  $("skipped-box").classList.add("hidden");
+  $("dash-empty").classList.remove("hidden");
+  $("dash-empty").textContent = message;
+}
+
+function renderWidget(w) {
+  const el = document.createElement("div");
+  const L = w.layout || { x: 0, y: 0, w: 6, h: 4 };
+  el.className = `widget ${w.type === "kpi" ? "kpi" : "chart"} ${w.error ? "error" : ""}`;
+  el.style.gridColumn = `${L.x + 1} / span ${L.w}`;
+  el.style.gridRow = `${L.y + 1} / span ${L.h}`;
+  el.innerHTML = `
+    <div class="w-head">
+      <div class="w-title" title="${esc(w.title)}">${esc(w.title)}</div>
+      <div class="w-actions">
+        ${w.sql ? '<button data-act="sql" title="Show SQL">SQL</button>' : ""}
+        <button data-act="del" title="Remove widget">✕</button>
+      </div>
+    </div>
+    ${w.type !== "kpi" ? `<div class="w-type">${esc(w.type.replace("_", " "))}</div>` : ""}
+    ${w.description ? `<div class="w-desc">${esc(w.description)}</div>` : ""}
+    <div class="w-body"></div>
+    ${w.sql ? `<div class="w-sql hidden">${esc(w.sql)}</div>` : ""}`;
+  const body = el.querySelector(".w-body");
+  el.querySelector('[data-act="del"]').onclick = () => deleteWidget(w);
+  const sqlBtn = el.querySelector('[data-act="sql"]');
+  if (sqlBtn) sqlBtn.onclick = () => el.querySelector(".w-sql").classList.toggle("hidden");
+
+  if (w.error || !w.data) {
+    body.textContent = w.error || "No data";
+  } else if (w.type === "kpi") {
+    renderKpi(body, w);
+  } else if (w.type === "table") {
+    renderTable(body, w);
+  } else {
+    body.classList.add("js-plot");
+    body.style.overflow = "hidden";
+    body._widget = w;
+  }
+  return el;
+}
+
+function renderKpi(body, w) {
+  const d = w.data;
+  const hasLabel = d.label !== null && d.label !== undefined && d.label !== "";
+  const big = hasLabel ? d.label : fmt(d.value, w.format);
+  const sub = hasLabel ? fmt(d.value, w.format, false) : (w.subtitle || "");
+  let change = "";
+  if (d.change_pct !== undefined && d.change_pct !== null) {
+    const up = d.change_pct >= 0;
+    change = `<span class="change ${up ? "up" : "down"}">${up ? "▲" : "▼"} ${Math.abs(d.change_pct)}%</span>`;
+  }
+  body.innerHTML = `<div class="kpi-value" title="${esc(big)}">${esc(big)}${hasLabel ? "" : change}</div>
+    <div class="kpi-sub">${esc(sub)}${hasLabel ? change : ""}${hasLabel && w.subtitle ? " · " + esc(w.subtitle) : ""}</div>`;
+}
+
+function renderTable(body, w) {
+  const { columns, rows } = w.data;
+  const labels = w.encoding?.column_labels || columns;
+  body.innerHTML = `<table class="data"><tr>${labels.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>` +
+    rows.map((r) => `<tr>${r.map((v, i) => `<td class="${typeof v === "number" ? "num" : ""}">${
+      typeof v === "number" ? esc(fmt(v, columns[i] === "value" ? w.encoding?.format : "number", false)) : esc(v ?? "")}</td>`).join("")}</tr>`).join("") +
+    `</table>`;
+}
+
+async function deleteWidget(w) {
+  try {
+    await api(`/api/projects/${state.projectId}/dashboard/widgets/${w.id}`, { method: "DELETE" });
+    loadDashboard();
+  } catch (e) { toast(e.message, true); }
+}
+
+// ---------------------------------------------------------------------------
+// Charts (Plotly)
+// ---------------------------------------------------------------------------
+const PALETTE = ["#4f46e5", "#0ea5e9", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#14b8a6", "#f97316", "#64748b", "#ec4899"];
+const PLOT_CONFIG = { displaylogo: false, responsive: true, modeBarButtonsToRemove: ["lasso2d", "select2d"],
+  ...(params.get("topojson") ? { topojsonURL: params.get("topojson") } : {}) };
+
+function baseLayout(enc, extra = {}) {
+  return {
+    margin: { l: 50, r: 16, t: 8, b: 40 }, font: { size: 11, color: "#374151" }, colorway: PALETTE,
+    paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", showlegend: false, hovermode: "closest",
+    xaxis: { title: { text: enc?.x_label || "" }, automargin: true, gridcolor: "#f1f5f9" },
+    yaxis: { title: { text: enc?.y_label || "" }, automargin: true, gridcolor: "#f1f5f9", tickformat: enc?.format === "percent" ? ".0%" : "~s" },
+    legend: { orientation: "h", y: -0.2 },
+    ...extra,
+  };
+}
+
+function columnsOf(w) {
+  const idx = Object.fromEntries(w.data.columns.map((c, i) => [c, i]));
+  return (name) => w.data.rows.map((r) => r[idx[name]]);
+}
+
+function splitBySeries(w, xKey) {
+  const col = columnsOf(w);
+  const xs = col(xKey), ss = col("series"), vs = col("value");
+  const groups = new Map();
+  xs.forEach((x, i) => {
+    if (!groups.has(ss[i])) groups.set(ss[i], { x: [], y: [] });
+    groups.get(ss[i]).x.push(x); groups.get(ss[i]).y.push(vs[i]);
+  });
+  return [...groups.entries()].map(([name, g]) => ({ name: String(name), ...g }));
+}
+
+function drawChart(el, w) {
+  const enc = w.encoding || {};
+  const col = columnsOf(w);
+  let traces = [], layout = baseLayout(enc);
+
+  switch (w.type) {
+    case "bar":
+    case "horizontal_bar": {
+      const horiz = w.type === "horizontal_bar";
+      const groups = enc.series ? splitBySeries(w, "label") : [{ name: "", x: col("label"), y: col("value") }];
+      traces = groups.map((g) => horiz
+        ? { type: "bar", orientation: "h", name: g.name, y: g.x.map(String).reverse(), x: [...g.y].reverse() }
+        : { type: "bar", name: g.name, x: enc.x_type === "time" ? g.x : g.x.map(String), y: g.y });
+      if (horiz) layout = baseLayout(enc, { margin: { l: 10, r: 16, t: 8, b: 40 },
+        xaxis: { ...layout.yaxis, title: { text: enc.y_label || "" } }, yaxis: { automargin: true, title: { text: "" } } });
+      layout.barmode = "group";
+      layout.showlegend = !!enc.series;
+      break;
+    }
+    case "line":
+    case "area": {
+      const groups = enc.series ? splitBySeries(w, "period") : [{ name: "", x: col("period"), y: col("value") }];
+      traces = groups.map((g) => ({ type: "scatter", mode: g.x.length > 40 ? "lines" : "lines+markers", name: g.name, x: g.x, y: g.y,
+        fill: w.type === "area" ? (enc.series ? "tonexty" : "tozeroy") : undefined, stackgroup: w.type === "area" && enc.series ? "a" : undefined,
+        line: { width: 2, shape: "spline", smoothing: 0.3 } }));
+      if (enc.time_grain === "year") { layout.xaxis.type = "linear"; layout.xaxis.tickformat = "d"; }  // integer years
+      layout.showlegend = !!enc.series;
+      break;
+    }
+    case "pie":
+      traces = [{ type: "pie", labels: col("label").map(String), values: col("value"), hole: 0.5, sort: false,
+        textinfo: "percent", hovertemplate: "%{label}: %{value:,}<extra></extra>", marker: { colors: PALETTE } }];
+      layout = { ...baseLayout(enc), showlegend: true, legend: { orientation: "v", x: 1, y: 0.5 }, margin: { l: 8, r: 8, t: 8, b: 8 } };
+      break;
+    case "scatter":
+      traces = [{ type: "scattergl", mode: "markers", x: col("x"), y: col("y"), text: enc.label ? col("label") : undefined,
+        marker: { size: 6, opacity: 0.6, color: PALETTE[0] },
+        hovertemplate: (enc.label ? "%{text}<br>" : "") + "%{x:,}, %{y:,}<extra></extra>" }];
+      break;
+    case "histogram":
+      const starts = col("bin_start"), ends = col("bin_end");
+      const span = Math.abs((ends[ends.length - 1] ?? 0) - (starts[0] ?? 0));
+      const dp = span >= 100 ? 0 : span >= 10 ? 1 : 2;
+      const bin = (v) => enc.format === "percent" ? fmt(v, "percent") : fmt(Number(v.toFixed(dp)));
+      traces = [{ type: "bar", x: starts.map((s, i) => `${bin(s)}–${bin(ends[i])}`), y: col("value"),
+        marker: { color: PALETTE[1] } }];
+      layout.bargap = 0.05;
+      layout.xaxis.tickangle = -35;
+      break;
+    case "heatmap": {
+      const xs = col("x").map(String), ys = col("y").map(String), vs = col("value");
+      const ux = [...new Set(xs)], uy = [...new Set(ys)];
+      const z = uy.map(() => ux.map(() => null));
+      xs.forEach((x, i) => { z[uy.indexOf(ys[i])][ux.indexOf(x)] = vs[i]; });
+      traces = [{ type: "heatmap", x: ux, y: uy, z, colorscale: "Blues", reversescale: true, hoverongaps: false }];
+      layout.yaxis.tickformat = "";
+      break;
+    }
+    case "map": {
+      layout = { ...baseLayout(enc), margin: { l: 0, r: 0, t: 0, b: 0 },
+        geo: { showframe: false, showcoastlines: false, projection: { type: "natural earth" }, bgcolor: "rgba(0,0,0,0)",
+               showcountries: true, countrycolor: "#d1d5db", showland: true, landcolor: "#f3f4f6" } };
+      if (enc.map_type === "points") {
+        traces = [{ type: "scattergeo", lat: col("lat"), lon: col("lon"), mode: "markers",
+          marker: { size: 6, color: enc.value ? col("value") : PALETTE[0], colorscale: "Viridis", opacity: 0.7 } }];
+      } else if (enc.location_type === "country") {
+        traces = [{ type: "choropleth", locationmode: "country names", locations: col("location"), z: col("value"),
+          colorscale: "Blues", reversescale: true, marker: { line: { color: "#fff", width: 0.5 } }, colorbar: { thickness: 10, len: 0.6 } }];
+      } else {
+        // state / city names can't be placed on a world map without coordinates → ranked bars instead
+        traces = [{ type: "bar", orientation: "h", y: col("location").slice(0, 15).map(String).reverse(), x: col("value").slice(0, 15).reverse() }];
+        layout = baseLayout(enc, { margin: { l: 10, r: 16, t: 24, b: 30 }, yaxis: { automargin: true },
+          title: { text: `(${enc.location_type} — shown as bars)`, font: { size: 11 } } });
+      }
+      break;
+    }
+    default:
+      el.textContent = "Unsupported widget type: " + w.type;
+      return;
+  }
+  Plotly.newPlot(el, traces, layout, PLOT_CONFIG);
+}
+
+window.addEventListener("resize", () => document.querySelectorAll(".js-plot").forEach((el) => Plotly.Plots.resize(el)));
+
+// ---------------------------------------------------------------------------
+// Boot
+// ---------------------------------------------------------------------------
+checkHealth();
+setInterval(checkHealth, 15000);
+state.user ? showApp() : showAuth();
+</script>
+</body>
+</html>
