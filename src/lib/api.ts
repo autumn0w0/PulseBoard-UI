@@ -150,6 +150,22 @@ export interface Dashboard {
   skipped: string[];
 }
 
+/** Chart / KPI / table attached to an analyst answer — same shape as a dashboard widget, minus layout. */
+export type ChatWidget = (Omit<KpiWidget, "layout" | "id"> | Omit<ChartWidget, "layout" | "id">) & { truncated?: boolean };
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  created_at: string | null;
+  sql: string | null;
+  widget: ChatWidget | null;
+  follow_ups: string[];
+  error: string | null;
+  /** set once the widget was pinned to the dashboard */
+  added_widget_id: string | null;
+}
+
 // ---------------------------------------------------------------------------
 // Fetch helpers
 // ---------------------------------------------------------------------------
@@ -218,4 +234,11 @@ export const api = {
     const name = res.headers.get("content-disposition")?.match(/filename="(.+)"/)?.[1] ?? "dashboard.xlsx";
     return { blob: await res.blob(), name };
   },
+
+  chat: (id: string) => json<{ messages: ChatMessage[]; suggestions: string[] }>(`/api/projects/${id}/chat`),
+  ask: (id: string, question: string) =>
+    send<{ message: ChatMessage }>("POST", `/api/projects/${id}/chat`, { question }).then((r) => r.message),
+  clearChat: (id: string) => send<{ deleted: number }>("DELETE", `/api/projects/${id}/chat`),
+  addToDashboard: (id: string, messageId: string) =>
+    send<{ widget_id: string; already_added: boolean }>("POST", `/api/projects/${id}/chat/${messageId}/add-to-dashboard`),
 };

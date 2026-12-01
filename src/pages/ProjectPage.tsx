@@ -5,6 +5,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
+import { ChatView } from "@/components/chat/ChatView";
 import { DashboardView } from "@/components/dashboard/DashboardView";
 import { DataView } from "@/components/project/DataView";
 import { DeleteProjectButton } from "@/components/project/DeleteProjectButton";
@@ -67,6 +68,7 @@ export function ProjectPage() {
     setReplaceOpen(false);
     qc.invalidateQueries({ queryKey: ["project", projectId] });
     qc.invalidateQueries({ queryKey: ["dataset", projectId] });
+    qc.invalidateQueries({ queryKey: ["chat", projectId] });
     qc.invalidateQueries({ queryKey: ["projects"] });
     if (j) setJobId(j.job_id);
   };
@@ -168,7 +170,7 @@ export function ProjectPage() {
           <TabsList>
             <TabsTrigger value="dashboard"><LayoutDashboard /> Dashboard</TabsTrigger>
             <TabsTrigger value="data"><Database /> Data</TabsTrigger>
-            <TabsTrigger value="ask" disabled title="Coming soon"><Bot /> Ask AI <span className="text-[10px] text-muted-foreground">soon</span></TabsTrigger>
+            <TabsTrigger value="ask"><Bot /> Ask AI</TabsTrigger>
           </TabsList>
           <TabsContent value="dashboard">
             {project.has_dashboard ? (
@@ -183,6 +185,9 @@ export function ProjectPage() {
           </TabsContent>
           <TabsContent value="data">
             <DataView projectId={projectId} />
+          </TabsContent>
+          <TabsContent value="ask">
+            <ChatView projectId={projectId} filename={ds.filename} onOpenDashboard={() => setTab("dashboard")} />
           </TabsContent>
         </Tabs>
       )}
