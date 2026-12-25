@@ -23,7 +23,8 @@ npm install
 npm run dev          # http://localhost:3000
 ```
 
-Open **http://localhost:3000** → **Sign up** → **New project** → drop a CSV / Excel / JSON file → the dashboard is built in under a minute.
+Open **http://localhost:3000** → **Sign up** → **New project** → drop a CSV / Excel / JSON file → the dashboard is built in under a minute (very large files take longer).
+CSV and TSV files can be up to 2 GB, Excel and JSON up to 50 MB; the limits come from the API.
 
 Port **3000** is fixed on purpose: the backend only accepts browser requests from `FRONTEND_URL` (default `http://localhost:3000`).
 If you change the port, add the new URL to `FRONTEND_URL` in the backend's `.env`.
@@ -48,6 +49,7 @@ Restart `npm run dev` after changing `.env`.
 | Problem | Fix |
 |---|---|
 | Header shows "API offline" / "Can't reach the API" | Start the backend (`python -m ai_agents.main`) or fix `VITE_API_URL` |
+| "The database needs an update" | Run `alembic upgrade head` in the backend folder, then restart the API |
 | Header shows "DB issue" | Backend is up but Postgres isn't — `docker compose up -d` in the backend folder |
 | CORS errors in the browser console | The UI must run on a URL listed in the backend's `FRONTEND_URL` |
 | `Port 3000 is in use` | Stop the other app, or change the port in `vite.config.ts` **and** the backend's `FRONTEND_URL` |
@@ -59,8 +61,10 @@ Restart `npm run dev` after changing `.env`.
 | Where | What you can do |
 |---|---|
 | **Projects** (`/`) | search, create (name + domain), delete |
-| **Project → Dashboard** | KPI cards + charts; **Regenerate**, **Export Excel**, **Show SQL**, replace the data file |
+| **Project → Dashboard** | KPI cards + charts; **Regenerate**, **Export Excel**, **Show SQL** |
+| **⋯ → Add or replace data** | **Add rows**, **Update and add rows** (matched on a column such as Order ID) or **Replace everything**. The first two keep the dashboard and chat. Upload progress survives a page reload |
 | **Project → Data** | detected type and meaning of each column, preview rows |
+| **Project → Quality** | unreadable values, duplicates, placeholders, empty columns; history of every upload |
 | **Project → Ask AI** | ask questions in plain English → answer + chart / table + the SQL behind it; **Add to dashboard** |
 
 ### Personalising the dashboard
