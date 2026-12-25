@@ -11,7 +11,7 @@ export function JobProgress({ job }: { job: Job | undefined }) {
       </div>
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex justify-between gap-4 text-sm">
-          <span className="truncate font-medium">{status === "failed" ? "Dashboard build failed" : job?.step || "Starting…"}</span>
+          <span className="truncate font-medium">{job?.step || "Starting…"}</span>
           <span className="text-muted-foreground tabular-nums">{job?.progress ?? 0}%</span>
         </div>
         <Progress value={job?.progress ?? 0} />

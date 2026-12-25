@@ -21,10 +21,13 @@ const CONFIG = {
 };
 
 export default function PlotlyChart({ data, layout }: PlotlyChartProps) {
+  // A real font name, not "inherit": Plotly measures labels outside the chart, where "inherit" is a
+  // different font, so it reserved too little room and long labels were cut off.
+  const family = getComputedStyle(document.body).fontFamily;
   return (
     <Plot
       data={data}
-      layout={{ autosize: true, ...layout }}
+      layout={{ autosize: true, ...layout, font: { ...(layout.font as object), family } }}
       config={CONFIG}
       useResizeHandler
       style={{ width: "100%", height: "100%" }}

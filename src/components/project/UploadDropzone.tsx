@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { FileUp, Loader2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -6,28 +6,35 @@ import { api, type Job } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const ACCEPT = ".csv,.tsv,.xlsx,.xls,.json";
-const MAX_MB = 50;
+const DEFAULT_LIMITS = { max_upload_mb: 2048, max_spreadsheet_mb: 50 }; // until the API answers
 
-/** Drag & drop (or click) to upload a data file. Calls onUploaded with the dashboard job. */
+const size = (mb: number) => (mb >= 1024 ? `${+(mb / 1024).toFixed(1)} GB` : `${mb} MB`);
+
+/** Drag & drop (or click) to upload a data file. Calls onUploaded with the job that loads it. */
 export function UploadDropzone({ projectId, onUploaded, compact = false }: {
-  projectId: string; onUploaded: (job: Job | null) => void; compact?: boolean;
+  projectId: string; onUploaded: (job: Job) => void; compact?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
+  const [sent, setSent] = useState(0); // 0–1
+  const { data: limits = DEFAULT_LIMITS } = useQuery({ queryKey: ["limits"], queryFn: api.limits, staleTime: Infinity });
 
   const upload = useMutation({
-    mutationFn: (file: File) => api.upload(projectId, file),
-    onSuccess: (r, file) => {
-      toast.success(`${file.name}: ${r.row_count.toLocaleString()} rows × ${r.columns.length} columns`);
-      onUploaded(r.job);
-    },
+    mutationFn: (file: File) => api.upload(projectId, file, setSent),
+    onMutate: () => setSent(0),
+    onSuccess: onUploaded,
     onError: (e) => toast.error(e.message),
   });
 
   const pick = (files: FileList | null) => {
     const f = files?.[0];
     if (!f) return;
-    if (f.size > MAX_MB * 1024 * 1024) return toast.error(`File is larger than ${MAX_MB} MB`);
+    const delimited = /\.(csv|tsv)$/i.test(f.name);
+    const max = delimited ? limits.max_upload_mb : limits.max_spreadsheet_mb;
+    if (f.size > max * 1024 * 1024) {
+      const hint = !delimited && limits.max_upload_mb > max ? ". Save it as CSV to upload a bigger file." : "";
+      return toast.error(`File is larger than ${size(max)}${hint}`);
+    }
     upload.mutate(f);
   };
 
@@ -52,8 +59,8 @@ export function UploadDropzone({ projectId, onUploaded, compact = false }: {
       <div className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
         {upload.isPending ? <Loader2 className="animate-spin" /> : <FileUp />}
       </div>
-      <p className="font-medium">{upload.isPending ? "Uploading & analysing…" : "Drop a file here, or click to browse"}</p>
-      <p className="text-xs text-muted-foreground">CSV, TSV, Excel or JSON · up to {MAX_MB} MB</p>
+      <p className="font-medium">{upload.isPending ? sent < 1 ? `Uploading… ${Math.floor(sent * 100)}%` : "Saving the file…" : "Drop a file here, or click to browse"}</p>
+      <p className="text-xs text-muted-foreground">CSV or TSV up to {size(limits.max_upload_mb)} · Excel or JSON up to {size(limits.max_spreadsheet_mb)}</p>
     </div>
   );
 }

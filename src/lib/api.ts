@@ -27,7 +27,11 @@ export interface Project {
   last_used_at: string | null;
   has_dashboard: boolean;
   dataset: { filename: string; row_count: number; column_count: number; uploaded_at: string | null } | null;
+  /** job in progress, only on the single-project endpoint */
+  active_job?: Job | null;
 }
+
+export interface UploadLimits { max_upload_mb: number; max_spreadsheet_mb: number }
 
 export interface ColumnProfile {
   name: string;
@@ -39,6 +43,8 @@ export interface ColumnProfile {
   unit_hint?: "currency" | "percent";
   is_percent?: boolean;
   null_count: number;
+  /** values that couldn't be read as this type and were stored as empty */
+  invalid_count?: number;
   distinct_count: number;
   min?: number | string;
   max?: number | string;
@@ -200,24 +206,45 @@ export class ApiError extends Error {
   }
 }
 
+const unreachable = () => new ApiError(0, `Can't reach the API at ${API_URL} — is the backend running?`);
+
+/** The API's error message from a response body, or the fallback if there is none. */
+function errorMessage(text: string, fallback: string): string {
+  try {
+    const { detail } = JSON.parse(text);
+    if (typeof detail === "string") return detail;
+    if (Array.isArray(detail)) return detail.map((d: { msg: string }) => d.msg.replace(/^Value error, /, "")).join("; ");
+    if (detail) return JSON.stringify(detail);
+  } catch { /* not JSON */ }
+  return fallback;
+}
+
 async function request(path: string, init?: RequestInit): Promise<Response> {
   let res: Response;
   try {
     res = await fetch(API_URL + path, init);
   } catch {
-    throw new ApiError(0, `Can't reach the API at ${API_URL} — is the backend running?`);
+    throw unreachable();
   }
-  if (!res.ok) {
-    let message = res.statusText;
-    try {
-      const body = await res.json();
-      if (typeof body.detail === "string") message = body.detail;
-      else if (Array.isArray(body.detail)) message = body.detail.map((d: { msg: string }) => d.msg.replace(/^Value error, /, "")).join("; ");
-      else if (body.detail) message = JSON.stringify(body.detail);
-    } catch { /* not JSON */ }
-    throw new ApiError(res.status, message);
-  }
+  if (!res.ok) throw new ApiError(res.status, errorMessage(await res.text(), res.statusText));
   return res;
+}
+
+/** POST a file. XMLHttpRequest because fetch can't report upload progress. */
+function sendFile<T>(path: string, file: File, onProgress?: (fraction: number) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", API_URL + path);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
+    xhr.onerror = () => reject(unreachable());
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText) as T);
+      else reject(new ApiError(xhr.status, errorMessage(xhr.responseText, xhr.statusText || "Upload failed")));
+    };
+    const body = new FormData();
+    body.append("file", file);
+    xhr.send(body);
+  });
 }
 
 const json = async <T>(path: string, init?: RequestInit) => (await request(path, init)).json() as Promise<T>;
@@ -240,12 +267,10 @@ export const api = {
     send<{ project: Project }>("POST", "/api/projects", b).then((r) => r.project),
   deleteProject: (id: string) => send<unknown>("DELETE", `/api/projects/${id}`),
 
-  upload: (id: string, file: File, generate = true) => {
-    const fd = new FormData();
-    fd.append("file", file);
-    return json<{ row_count: number; columns: ColumnProfile[]; job: Job | null }>(
-      `/api/projects/${id}/upload?generate_dashboard=${generate}`, { method: "POST", body: fd });
-  },
+  limits: () => json<UploadLimits>("/api/config"),
+  /** Resolves once the file has been sent; the returned job loads it and builds the dashboard. */
+  upload: (id: string, file: File, onProgress?: (fraction: number) => void) =>
+    sendFile<{ job: Job }>(`/api/projects/${id}/upload`, file, onProgress).then((r) => r.job),
   dataset: (id: string, previewRows = 50) => json<Dataset>(`/api/projects/${id}/dataset?preview_rows=${previewRows}`),
 
   dashboard: (id: string, debug = false) => json<Dashboard>(`/api/projects/${id}/dashboard?debug=${debug}`),

@@ -31,6 +31,7 @@ export function ProjectPage() {
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [debug, setDebug] = useState(false);
   const [tab, setTab] = useState("dashboard");
+  const handled = useRef<string | null>(null); // last job whose result was shown
 
   const { data: project, isLoading, error } = useQuery({
     queryKey: ["project", projectId],
@@ -41,15 +42,22 @@ export function ProjectPage() {
 
   const { data: job } = useJob(jobId);
 
+  // Pick up a job that was already running, e.g. after a page reload
+  const activeJobId = project?.active_job?.job_id;
+  useEffect(() => {
+    if (activeJobId && handled.current !== activeJobId) setJobId((id) => id ?? activeJobId);
+  }, [activeJobId]);
+
   // When the job finishes: refresh everything and hide the progress bar
-  const handled = useRef<string | null>(null);
   useEffect(() => {
     if (!job || handled.current === job.job_id || (job.status !== "done" && job.status !== "failed")) return;
     handled.current = job.job_id;
     if (job.status === "done") toast.success("Dashboard ready");
-    else toast.error(`Dashboard build failed: ${job.error ?? "unknown error"}`);
+    else toast.error(job.step ?? "Failed", { description: job.error ?? "Unknown error", duration: 10_000 });
     qc.invalidateQueries({ queryKey: ["project", projectId] });
     qc.invalidateQueries({ queryKey: ["dashboard", projectId] });
+    qc.invalidateQueries({ queryKey: ["dataset", projectId] });
+    qc.invalidateQueries({ queryKey: ["chat", projectId] });
     qc.invalidateQueries({ queryKey: ["projects"] });
     const t = setTimeout(() => setJobId(null), 1200);
     return () => clearTimeout(t);
@@ -64,13 +72,10 @@ export function ProjectPage() {
     lastStatus.current = project?.status;
   }, [project?.status, projectId, qc]);
 
-  const onUploaded = (j: Job | null) => {
+  const onUploaded = (j: Job) => {
     setReplaceOpen(false);
-    qc.invalidateQueries({ queryKey: ["project", projectId] });
-    qc.invalidateQueries({ queryKey: ["dataset", projectId] });
-    qc.invalidateQueries({ queryKey: ["chat", projectId] });
+    setJobId(j.job_id); // the current data stays on screen until the new file has loaded
     qc.invalidateQueries({ queryKey: ["projects"] });
-    if (j) setJobId(j.job_id);
   };
 
   const regenerate = useMutation({
@@ -157,7 +162,7 @@ export function ProjectPage() {
       {building && <JobProgress job={job ?? (project.status === "processing" ? { job_id: "", project_id: projectId, kind: "dashboard", status: "running", progress: 50, step: "Building dashboard…", error: null } : undefined)} />}
 
       {/* No data yet */}
-      {!ds ? (
+      {!ds ? !building && (
         <div className="mx-auto max-w-2xl space-y-3 py-6">
           <div className="text-center">
             <h2 className="text-lg font-semibold">Upload your data</h2>
