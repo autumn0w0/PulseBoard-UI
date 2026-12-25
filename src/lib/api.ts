@@ -31,6 +31,9 @@ export interface Project {
   active_job?: Job | null;
 }
 
+/** replace all data, add rows, or add rows and replace those with the same key */
+export type UploadMode = "replace" | "append" | "upsert";
+
 export interface UploadLimits { max_upload_mb: number; max_spreadsheet_mb: number }
 
 export interface ColumnProfile {
@@ -68,6 +71,53 @@ export interface Dataset {
   uploaded_at: string | null;
   columns: ColumnProfile[];
   preview: QueryResult;
+}
+
+export interface QualityColumn {
+  name: string;
+  original_name: string;
+  count: number;
+  share: number;
+  dtype?: string;
+  examples?: Cell[];
+}
+
+export interface QualityIssue {
+  kind: "invalid" | "duplicate_rows" | "placeholder" | "mostly_empty" | "some_empty" | "constant" | "blank_rows";
+  severity: "warning" | "info";
+  /** affected rows, for issues about whole rows */
+  count: number | null;
+  columns: QualityColumn[];
+}
+
+export interface QualityReport {
+  summary: {
+    row_count: number; column_count: number; filled_share: number | null; invalid_values: number;
+    /** null when the data was uploaded before this was checked */
+    duplicate_rows: number | null; blank_rows: number | null;
+  };
+  issues: QualityIssue[];
+}
+
+/** One upload, successful or not. */
+export interface DataLoad {
+  id: string;
+  filename: string;
+  file_size: number;
+  mode: UploadMode;
+  rows_added: number | null;
+  rows_updated: number | null;
+  status: "running" | "loaded" | "failed";
+  /** the project's data is made of these loads */
+  current: boolean;
+  raw_rows: number | null;
+  /** rows in the project after this load */
+  row_count: number | null;
+  column_count: number | null;
+  error: string | null;
+  changes: { added: string[]; removed: string[]; retyped: string[] } | null;
+  started_at: string;
+  seconds: number | null;
 }
 
 export interface Job {
@@ -268,10 +318,14 @@ export const api = {
   deleteProject: (id: string) => send<unknown>("DELETE", `/api/projects/${id}`),
 
   limits: () => json<UploadLimits>("/api/config"),
-  /** Resolves once the file has been sent; the returned job loads it and builds the dashboard. */
-  upload: (id: string, file: File, onProgress?: (fraction: number) => void) =>
-    sendFile<{ job: Job }>(`/api/projects/${id}/upload`, file, onProgress).then((r) => r.job),
+  /** Resolves once the file has been sent; the returned job loads it and builds or refreshes the dashboard. */
+  upload: (id: string, file: File, opts: { mode?: UploadMode; key?: string; onProgress?: (fraction: number) => void } = {}) => {
+    const q = new URLSearchParams({ mode: opts.mode ?? "replace" });
+    if (opts.mode === "upsert" && opts.key) q.set("key", opts.key);
+    return sendFile<{ job: Job }>(`/api/projects/${id}/upload?${q}`, file, opts.onProgress).then((r) => r.job);
+  },
   dataset: (id: string, previewRows = 50) => json<Dataset>(`/api/projects/${id}/dataset?preview_rows=${previewRows}`),
+  quality: (id: string) => json<{ report: QualityReport | null; loads: DataLoad[] }>(`/api/projects/${id}/quality`),
 
   dashboard: (id: string, debug = false) => json<Dashboard>(`/api/projects/${id}/dashboard?debug=${debug}`),
   regenerate: (id: string) => send<{ job: Job }>("POST", `/api/projects/${id}/dashboard/generate`).then((r) => r.job),

@@ -1,20 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft, Bot, Database, Download, LayoutDashboard, Loader2, MoreHorizontal, RefreshCw, Trash2, Upload,
+  ArrowLeft, Bot, Database, Download, LayoutDashboard, Loader2, MoreHorizontal, RefreshCw, ShieldCheck, Trash2, Upload,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { ChatView } from "@/components/chat/ChatView";
+import { ChangeDataDialog } from "@/components/project/ChangeDataDialog";
 import { DashboardView } from "@/components/dashboard/DashboardView";
 import { DataView } from "@/components/project/DataView";
 import { DeleteProjectButton } from "@/components/project/DeleteProjectButton";
 import { JobProgress } from "@/components/project/JobProgress";
+import { QualityView } from "@/components/project/QualityView";
 import { StatusBadge } from "@/components/project/StatusBadge";
 import { UploadDropzone } from "@/components/project/UploadDropzone";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -28,7 +29,7 @@ export function ProjectPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [jobId, setJobId] = useState<string | null>(null);
-  const [replaceOpen, setReplaceOpen] = useState(false);
+  const [changeOpen, setChangeOpen] = useState(false);
   const [debug, setDebug] = useState(false);
   const [tab, setTab] = useState("dashboard");
   const handled = useRef<string | null>(null); // last job whose result was shown
@@ -52,11 +53,12 @@ export function ProjectPage() {
   useEffect(() => {
     if (!job || handled.current === job.job_id || (job.status !== "done" && job.status !== "failed")) return;
     handled.current = job.job_id;
-    if (job.status === "done") toast.success("Dashboard ready");
+    if (job.status === "done") toast.success(job.kind === "update" ? "Data updated" : "Dashboard ready");
     else toast.error(job.step ?? "Failed", { description: job.error ?? "Unknown error", duration: 10_000 });
     qc.invalidateQueries({ queryKey: ["project", projectId] });
     qc.invalidateQueries({ queryKey: ["dashboard", projectId] });
     qc.invalidateQueries({ queryKey: ["dataset", projectId] });
+    qc.invalidateQueries({ queryKey: ["quality", projectId] });
     qc.invalidateQueries({ queryKey: ["chat", projectId] });
     qc.invalidateQueries({ queryKey: ["projects"] });
     const t = setTimeout(() => setJobId(null), 1200);
@@ -73,7 +75,7 @@ export function ProjectPage() {
   }, [project?.status, projectId, qc]);
 
   const onUploaded = (j: Job) => {
-    setReplaceOpen(false);
+    setChangeOpen(false);
     setJobId(j.job_id); // the current data stays on screen until the new file has loaded
     qc.invalidateQueries({ queryKey: ["projects"] });
   };
@@ -147,7 +149,7 @@ export function ProjectPage() {
               <Button variant="outline" size="icon" aria-label="More actions"><MoreHorizontal /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {ds && <DropdownMenuItem onSelect={() => setReplaceOpen(true)} disabled={building}><Upload /> Replace data</DropdownMenuItem>}
+              {ds && <DropdownMenuItem onSelect={() => setChangeOpen(true)} disabled={building}><Upload /> Add or replace data</DropdownMenuItem>}
               {ds && <DropdownMenuSeparator />}
               <DeleteProjectButton
                 project={project}
@@ -175,6 +177,7 @@ export function ProjectPage() {
           <TabsList>
             <TabsTrigger value="dashboard"><LayoutDashboard /> Dashboard</TabsTrigger>
             <TabsTrigger value="data"><Database /> Data</TabsTrigger>
+            <TabsTrigger value="quality"><ShieldCheck /> Quality</TabsTrigger>
             <TabsTrigger value="ask"><Bot /> Ask AI</TabsTrigger>
           </TabsList>
           <TabsContent value="dashboard">
@@ -191,21 +194,16 @@ export function ProjectPage() {
           <TabsContent value="data">
             <DataView projectId={projectId} />
           </TabsContent>
+          <TabsContent value="quality">
+            <QualityView projectId={projectId} />
+          </TabsContent>
           <TabsContent value="ask">
             <ChatView projectId={projectId} filename={ds.filename} onOpenDashboard={() => setTab("dashboard")} />
           </TabsContent>
         </Tabs>
       )}
 
-      <Dialog open={replaceOpen} onOpenChange={setReplaceOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Replace data</DialogTitle>
-            <DialogDescription>The current data and dashboard will be replaced by the new file.</DialogDescription>
-          </DialogHeader>
-          <UploadDropzone projectId={projectId} onUploaded={onUploaded} compact />
-        </DialogContent>
-      </Dialog>
+      {ds && <ChangeDataDialog projectId={projectId} open={changeOpen} onOpenChange={setChangeOpen} onUploaded={onUploaded} />}
     </div>
   );
 }

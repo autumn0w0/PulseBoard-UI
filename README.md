@@ -89,7 +89,7 @@ src/
   components/
     ui/                      shadcn/ui components (button, dialog, dropdown-menu incl. submenus, tabs, …)
     layout/                  AppShell (header, API status, theme toggle, account menu), Logo
-    project/                 upload dropzone, job progress, data view, create/delete dialogs
+    project/                 upload dropzone, job progress, data view, data quality + load history, add/update/replace data, create/delete dialogs
     dashboard/
       DashboardView.tsx      grid, drag & drop, colour theme picker, undo; sends edit ops
       WidgetCard.tsx         card frame + ⋯ menu (type, colour, width, rename, move, SQL, remove)

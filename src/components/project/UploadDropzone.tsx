@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { FileUp, Loader2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { api, type Job } from "@/lib/api";
+import { api, type Job, type UploadMode } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const ACCEPT = ".csv,.tsv,.xlsx,.xls,.json";
@@ -11,8 +11,9 @@ const DEFAULT_LIMITS = { max_upload_mb: 2048, max_spreadsheet_mb: 50 }; // until
 const size = (mb: number) => (mb >= 1024 ? `${+(mb / 1024).toFixed(1)} GB` : `${mb} MB`);
 
 /** Drag & drop (or click) to upload a data file. Calls onUploaded with the job that loads it. */
-export function UploadDropzone({ projectId, onUploaded, compact = false }: {
+export function UploadDropzone({ projectId, onUploaded, compact = false, mode = "replace", keyColumn, disabled = false }: {
   projectId: string; onUploaded: (job: Job) => void; compact?: boolean;
+  mode?: UploadMode; keyColumn?: string; disabled?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
@@ -20,7 +21,7 @@ export function UploadDropzone({ projectId, onUploaded, compact = false }: {
   const { data: limits = DEFAULT_LIMITS } = useQuery({ queryKey: ["limits"], queryFn: api.limits, staleTime: Infinity });
 
   const upload = useMutation({
-    mutationFn: (file: File) => api.upload(projectId, file, setSent),
+    mutationFn: (file: File) => api.upload(projectId, file, { mode, key: keyColumn, onProgress: setSent }),
     onMutate: () => setSent(0),
     onSuccess: onUploaded,
     onError: (e) => toast.error(e.message),
@@ -28,7 +29,7 @@ export function UploadDropzone({ projectId, onUploaded, compact = false }: {
 
   const pick = (files: FileList | null) => {
     const f = files?.[0];
-    if (!f) return;
+    if (!f || disabled) return;
     const delimited = /\.(csv|tsv)$/i.test(f.name);
     const max = delimited ? limits.max_upload_mb : limits.max_spreadsheet_mb;
     if (f.size > max * 1024 * 1024) {
@@ -41,9 +42,10 @@ export function UploadDropzone({ projectId, onUploaded, compact = false }: {
   return (
     <div
       role="button"
-      tabIndex={0}
-      onClick={() => !upload.isPending && input.current?.click()}
-      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && input.current?.click()}
+      tabIndex={disabled ? -1 : 0}
+      aria-disabled={disabled}
+      onClick={() => !upload.isPending && !disabled && input.current?.click()}
+      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && !disabled && input.current?.click()}
       onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
       onDragLeave={() => setDrag(false)}
       onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files); }}
@@ -52,6 +54,7 @@ export function UploadDropzone({ projectId, onUploaded, compact = false }: {
         compact ? "p-6" : "p-12",
         drag ? "border-primary bg-primary/5" : "border-border hover:border-primary/50 hover:bg-muted/40",
         upload.isPending && "pointer-events-none opacity-70",
+        disabled && "pointer-events-none opacity-50",
       )}
     >
       <input ref={input} type="file" accept={ACCEPT} className="hidden" data-testid="file-input"

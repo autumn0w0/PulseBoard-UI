@@ -122,6 +122,10 @@ export function buildFigure(w: ChartWidget, dark: boolean, colors: string[] = PA
       } else if (labelled) {
         layout = { ...layout, margin: { l: 8, r: 8, t: 16, b: 28 }, yaxis: { visible: false } };
       }
+      const xs = groups[0]?.x.map(String) ?? [];
+      if (!horiz && xs.length > 12 && xs.every((x) => /^\d{1,2}:00$/.test(x))) { // hours: every third label is enough
+        layout.xaxis = { ...(layout.xaxis as object), type: "category", tickangle: 0, tickvals: xs.filter((_, i) => i % 3 === 0) };
+      }
       layout.bargap = 0.3;
       layout.barmode = "group";
       layout.showlegend = !!enc.series;
