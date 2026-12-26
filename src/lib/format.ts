@@ -22,6 +22,12 @@ export function stripUnit(label: string | undefined): string | undefined {
     .replace(/[\s_]+(in[\s_]+)?(thousands|millions?|billions?)$/i, "");
 }
 
+export function formatBytes(bytes: number): string {
+  const units = ["B", "KB", "MB", "GB"];
+  const i = bytes ? Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), 3) : 0;
+  return `${+(bytes / 1024 ** i).toFixed(i > 1 ? 1 : 0)} ${units[i]}`;
+}
+
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);

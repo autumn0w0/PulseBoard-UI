@@ -120,6 +120,29 @@ export interface DataLoad {
   seconds: number | null;
 }
 
+/** The last copy of a project in BigQuery. */
+export interface BigQueryCopy {
+  table_id: string;
+  row_count: number;
+  size_bytes: number;
+  checks: number;
+  differences: { check: string; postgres: string; bigquery: string }[];
+  copied_at: string;
+  up_to_date: boolean;
+}
+
+export interface BigQueryInfo {
+  /** false until BIGQUERY_PROJECT is set in the backend's .env */
+  enabled: boolean;
+  table_id: string | null;
+  location: string;
+  estimated_bytes: number;
+  partition_by: string | null;
+  month_column: string | null;
+  cluster_by: string[];
+  copy: BigQueryCopy | null;
+}
+
 export interface Job {
   job_id: string;
   project_id: string;
@@ -326,6 +349,9 @@ export const api = {
   },
   dataset: (id: string, previewRows = 50) => json<Dataset>(`/api/projects/${id}/dataset?preview_rows=${previewRows}`),
   quality: (id: string) => json<{ report: QualityReport | null; loads: DataLoad[] }>(`/api/projects/${id}/quality`),
+
+  bigquery: (id: string) => json<BigQueryInfo>(`/api/projects/${id}/bigquery`),
+  copyToBigQuery: (id: string) => send<{ job: Job }>("POST", `/api/projects/${id}/bigquery`).then((r) => r.job),
 
   dashboard: (id: string, debug = false) => json<Dashboard>(`/api/projects/${id}/dashboard?debug=${debug}`),
   regenerate: (id: string) => send<{ job: Job }>("POST", `/api/projects/${id}/dashboard/generate`).then((r) => r.job),

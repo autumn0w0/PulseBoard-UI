@@ -65,6 +65,7 @@ Restart `npm run dev` after changing `.env`.
 | **⋯ → Add or replace data** | **Add rows**, **Update and add rows** (matched on a column such as Order ID) or **Replace everything**. The first two keep the dashboard and chat. Upload progress survives a page reload |
 | **Project → Data** | detected type and meaning of each column, preview rows |
 | **Project → Quality** | unreadable values, duplicates, placeholders, empty columns; history of every upload |
+| **⋯ → Send to BigQuery** | copy the data to your Google Cloud project, partitioned and clustered, with a check of every column. Off until the backend has a `BIGQUERY_PROJECT` |
 | **Project → Ask AI** | ask questions in plain English → answer + chart / table + the SQL behind it; **Add to dashboard** |
 
 ### Personalising the dashboard
@@ -93,7 +94,7 @@ src/
   components/
     ui/                      shadcn/ui components (button, dialog, dropdown-menu incl. submenus, tabs, …)
     layout/                  AppShell (header, API status, theme toggle, account menu), Logo
-    project/                 upload dropzone, job progress, data view, data quality + load history, add/update/replace data, create/delete dialogs
+    project/                 upload dropzone, job progress, data view, data quality + load history, add/update/replace data, BigQuery copy, create/delete dialogs
     dashboard/
       DashboardView.tsx      grid, drag & drop, colour theme picker, undo; sends edit ops
       WidgetCard.tsx         card frame + ⋯ menu (type, colour, width, rename, move, SQL, remove)

@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type DataLoad, type QualityColumn, type QualityIssue, type QualityReport } from "@/lib/api";
-import { formatDate } from "@/lib/format";
+import { formatBytes, formatDate } from "@/lib/format";
 
 const n = (v: number) => v.toLocaleString();
 const rows = (v: number) => `${n(v)} ${v === 1 ? "row" : "rows"}`;
@@ -14,12 +14,6 @@ function percent(share: number): string {
   if (share > 0 && share < 0.001) return "<0.1%";
   if (share < 1 && share > 0.999) return ">99.9%";
   return `${+(share * 100).toFixed(1)}%`;
-}
-
-function fileSize(bytes: number): string {
-  const units = ["B", "KB", "MB", "GB"];
-  const i = bytes ? Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), 3) : 0;
-  return `${+(bytes / 1024 ** i).toFixed(i > 1 ? 1 : 0)} ${units[i]}`;
 }
 
 function duration(seconds: number): string {
@@ -176,7 +170,7 @@ function History({ loads }: { loads: DataLoad[] }) {
                   <TableCell className="text-muted-foreground">{formatDate(l.started_at)}</TableCell>
                   <TableCell className="max-w-[280px]">
                     <div className="truncate font-medium" title={l.filename}>{l.filename}</div>
-                    <div className="text-xs text-muted-foreground">{fileSize(l.file_size)} · {MODE_NAME[l.mode]}</div>
+                    <div className="text-xs text-muted-foreground">{formatBytes(l.file_size)} · {MODE_NAME[l.mode]}</div>
                   </TableCell>
                   <TableCell>
                     {l.status === "failed" ? <Badge variant="destructive">Failed</Badge>

@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft, Bot, Database, Download, LayoutDashboard, Loader2, MoreHorizontal, RefreshCw, ShieldCheck, Trash2, Upload,
+  ArrowLeft, Bot, CloudUpload, Database, Download, LayoutDashboard, Loader2, MoreHorizontal, RefreshCw, ShieldCheck, Trash2, Upload,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { ChatView } from "@/components/chat/ChatView";
+import { BigQueryDialog } from "@/components/project/BigQueryDialog";
 import { ChangeDataDialog } from "@/components/project/ChangeDataDialog";
 import { DashboardView } from "@/components/dashboard/DashboardView";
 import { DataView } from "@/components/project/DataView";
@@ -24,12 +25,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useJob } from "@/hooks/useJob";
 import { api, ApiError, type Job } from "@/lib/api";
 
+const DONE: Record<string, string> = { update: "Data updated", bigquery: "Copied to BigQuery" };
+
 export function ProjectPage() {
   const { projectId = "" } = useParams();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [jobId, setJobId] = useState<string | null>(null);
   const [changeOpen, setChangeOpen] = useState(false);
+  const [bigQueryOpen, setBigQueryOpen] = useState(false);
   const [debug, setDebug] = useState(false);
   const [tab, setTab] = useState("dashboard");
   const handled = useRef<string | null>(null); // last job whose result was shown
@@ -53,12 +57,13 @@ export function ProjectPage() {
   useEffect(() => {
     if (!job || handled.current === job.job_id || (job.status !== "done" && job.status !== "failed")) return;
     handled.current = job.job_id;
-    if (job.status === "done") toast.success(job.kind === "update" ? "Data updated" : "Dashboard ready");
+    if (job.status === "done") toast.success(DONE[job.kind] ?? "Dashboard ready");
     else toast.error(job.step ?? "Failed", { description: job.error ?? "Unknown error", duration: 10_000 });
     qc.invalidateQueries({ queryKey: ["project", projectId] });
     qc.invalidateQueries({ queryKey: ["dashboard", projectId] });
     qc.invalidateQueries({ queryKey: ["dataset", projectId] });
     qc.invalidateQueries({ queryKey: ["quality", projectId] });
+    qc.invalidateQueries({ queryKey: ["bigquery", projectId] });
     qc.invalidateQueries({ queryKey: ["chat", projectId] });
     qc.invalidateQueries({ queryKey: ["projects"] });
     const t = setTimeout(() => setJobId(null), 1200);
@@ -119,7 +124,7 @@ export function ProjectPage() {
           </Link>
           <div className="flex items-center gap-3">
             <h1 className="truncate text-2xl font-semibold tracking-tight">{project.name}</h1>
-            <StatusBadge status={building ? "processing" : project.status} />
+            <StatusBadge status={building && job?.kind !== "bigquery" ? "processing" : project.status} />
           </div>
           <p className="text-sm text-muted-foreground">
             <span className="capitalize">{project.domain}</span>
@@ -150,6 +155,7 @@ export function ProjectPage() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {ds && <DropdownMenuItem onSelect={() => setChangeOpen(true)} disabled={building}><Upload /> Add or replace data</DropdownMenuItem>}
+              {ds && <DropdownMenuItem onSelect={() => setBigQueryOpen(true)}><CloudUpload /> Send to BigQuery</DropdownMenuItem>}
               {ds && <DropdownMenuSeparator />}
               <DeleteProjectButton
                 project={project}
@@ -203,6 +209,8 @@ export function ProjectPage() {
         </Tabs>
       )}
 
+      {ds && <BigQueryDialog projectId={projectId} open={bigQueryOpen} onOpenChange={setBigQueryOpen} busy={building}
+        onStarted={(j) => { setBigQueryOpen(false); setJobId(j.job_id); }} />}
       {ds && <ChangeDataDialog projectId={projectId} open={changeOpen} onOpenChange={setChangeOpen} onUploaded={onUploaded} />}
     </div>
   );

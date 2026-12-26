@@ -28,7 +28,7 @@ export function DeleteProjectButton({ project, trigger, onDeleted }: {
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Delete “{project.name}”?</AlertDialogTitle>
-          <AlertDialogDescription>This permanently deletes the project, its uploaded data and its dashboard.</AlertDialogDescription>
+          <AlertDialogDescription>This permanently deletes the project, its uploaded data and its dashboard. If you sent it to BigQuery, that copy stays in your Google Cloud project.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
